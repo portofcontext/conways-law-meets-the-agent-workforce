@@ -72,6 +72,7 @@ class Run:
         self.seen = ""  # every tool result the model saw
         self.reads: list[tuple[str, int]] = []  # (label, tokens) of each result
         self.answer = ""
+        self.why = ""  # what went wrong, in one line
 
     def _metrics(self, completion: int) -> dict:
         cost = self.context * PRICE_IN + completion * PRICE_OUT
@@ -254,6 +255,13 @@ def run_tool_calls(patience: int, pause: float) -> Run:
             step_line(calls, f'read_doc("{hit["id"]}")', added, run.context, doc["title"])
             time.sleep(pause)
     run.finish(compose_answer(run))
+    if not run.found()["MSA 7.2 Fee changes"]:
+        i, o, _ = run.totals()
+        run.why = (
+            f"Every result went back through the model, and each turn re-read the growing context: "
+            f"{i + o:,} tokens across {run.model_turns()} turns. It gave up after {calls} tool calls, "
+            f"before it reached the contract that sets the notice period."
+        )
     return run
 
 
@@ -275,6 +283,11 @@ def run_semantic_search(k: int, pause: float) -> Run:
     )
     console.print(f"      [dim]The fee-change clause ranks #{clause_rank} of {len(acme.CHUNKS)} paragraphs.[/]")
     run.finish(compose_answer(run))
+    if not run.found()["MSA 7.2 Fee changes"]:
+        run.why = (
+            f"Search ranks paragraphs by how much they sound like the question. The fee-change clause never "
+            f"mentions Pro, so it ranked #{clause_rank} of {len(acme.CHUNKS)} and never made the top {k}."
+        )
     return run
 
 
@@ -415,6 +428,8 @@ def show(run: Run) -> None:
     console.print(Panel(Group(map_view(run), Text(), summary), title="What the answer needed",
                         title_align="left", border_style="green" if ok else "red", expand=False))
     console.print(Panel(Text(run.answer), title="The agent's answer", title_align="left", border_style="dim"))
+    if getattr(run, "why", ""):
+        console.print(Panel(Text(run.why), title="Why it went wrong", title_align="left", border_style="red"))
 
 
 def scoreboard(runs: list[Run]) -> None:
@@ -509,7 +524,7 @@ def publish(directory: Path) -> None:
 
 def heading(n: int, title: str, sub: str) -> None:
     console.print()
-    console.rule(f"[bold]Step {n} of 3  ·  {title}", align="left")
+    console.rule(f"[bold]Step {n} of 4  ·  {title}", align="left")
     console.print(f"[italic]{QUESTION}[/]")
     console.print(f"[dim]{sub}[/]\n")
 
@@ -538,17 +553,25 @@ def step_code_mode() -> None:
     run = asyncio.run(run_code_mode(PAUSE))
     run.save()
     show(run)
+    console.print("\n[bold]Next, when we get to AVP:[/] uv run 4_publish.py")
 
+
+def step_publish() -> None:
+    console.print()
+    console.rule("[bold]Step 4 of 4  ·  Compare and publish", align="left")
     # Fill in any step that was skipped, quietly, so the comparison is complete.
     runs = []
-    for name, again in (("tool-calls", lambda: run_tool_calls(8, 0)), ("semantic-search", lambda: run_semantic_search(5, 0))):
+    for name, again in (
+        ("tool-calls", lambda: run_tool_calls(8, 0)),
+        ("semantic-search", lambda: run_semantic_search(5, 0)),
+        ("code-mode", lambda: asyncio.run(run_code_mode(0))),
+    ):
         earlier = Run.load(name)
         if earlier is None:
             console.quiet = True
             earlier = again()
             console.quiet = False
         runs.append(earlier)
-    runs.append(run)
 
     console.print()
     scoreboard(runs)

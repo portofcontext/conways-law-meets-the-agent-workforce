@@ -42,9 +42,15 @@ uv run 2_semantic_search.py
 uv run 3_code_mode.py
 ```
 
-This one also compares all three agents and asks whether to publish them. Type `y` and open the link (or scan the QR code) to see every run step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
+## 5. Compare and publish
 
-## 5. Do this on your company's real tools
+```sh
+uv run 4_publish.py
+```
+
+This compares all three agents and asks whether to publish them. Type `y` and open the link (or scan the QR code) to see every run step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
+
+## 6. Do this on your company's real tools
 
 ```sh
 pctx login
@@ -59,7 +65,7 @@ Talk to me about your context: [cal.com/patrick-kelly/30min](https://cal.com/pat
 - `acme/docs/`: Acme's documents, from the billing config to the customer contract.
 - `acme/map.json`: Acme's context map. Each team owns its nodes and writes the links out of them.
 - `acme/tools.py`: the tools each agent gets.
-- `1_tool_calls.py`, `2_semantic_search.py`, `3_code_mode.py`: the three steps.
+- `1_tool_calls.py`, `2_semantic_search.py`, `3_code_mode.py`, `4_publish.py`: the four steps.
 - `lab.py`: the agents, the visuals, and the export to AVP trajectories.
 
 Token counts are estimates of what lands in the model's context, priced at Claude Sonnet 4.6 list rates.
