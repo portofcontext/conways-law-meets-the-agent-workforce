@@ -279,32 +279,20 @@ def run_semantic_search(k: int, pause: float) -> Run:
 
 
 WALK = """async function run() {
-  // Start at the Pro plan and follow every link out of it, breadth first.
   const [start] = await Acme.findNode({ query: "Pro plan" });
-  const seen = new Set<string>([start.name]);
-  const queue = [start.name];
-  const touched = [];
-  const checked = [];
+  const queue = [start.name], seen = new Set(queue), touched = [];
   while (queue.length > 0) {
     const node = await Acme.getNode({ name: queue.shift()! });
-    if (node.has_source) {
-      const source = await Acme.readSource({ name: node.name });
-      // Keep only the lines about prices, fees and notice. The rest never leaves the sandbox.
-      const evidence = source.text.split("\\n").filter((l) => /\\$\\d|price|fee|notice|renew/i.test(l));
-      if (evidence.length > 0) {
-        touched.push({ name: node.name, owner: node.owner, location: source.location, evidence });
-      } else {
-        checked.push(node.name);
-      }
-    }
-    for (const link of node.links) {
-      if (!seen.has(link.to)) {
-        seen.add(link.to);
-        queue.push(link.to);
-      }
-    }
+    for (const link of node.links)
+      if (!seen.has(link.to)) { seen.add(link.to); queue.push(link.to); }
+    if (!node.has_source) continue;
+    const source = await Acme.readSource({ name: node.name });
+    // Keep only the lines about price, fees and notice.
+    const evidence = source.text.split("\\n")
+      .filter((l) => /\\$\\d|price|fee|notice/i.test(l));
+    if (evidence.length > 0) touched.push({ name: node.name, owner: node.owner, evidence });
   }
-  return { touched, checked_and_unaffected: checked };
+  return touched;
 }"""
 
 
