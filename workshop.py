@@ -466,12 +466,12 @@ def save_eval(runs: list[Run]) -> Path:
     from avp_cli.eval.scoring import Totals, read_trajectory
 
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    eval_id = f"{stamp}-conway-workshop"
+    eval_id = f"{stamp}-conways-law-meets-the-agent-workforce"
     directory = HERE / "runs" / eval_id
     (directory / "runs").mkdir(parents=True)
     (directory / "eval.json").write_text(json.dumps({
         "eval_version": "0.1",
-        "name": "conway-workshop",
+        "name": "conways-law-meets-the-agent-workforce",
         "agents": [r.name for r in runs],
         "dataset": [{"id": "raise-pro-price", "question": QUESTION}],
     }, indent=2))
@@ -508,7 +508,7 @@ def save_eval(runs: list[Run]) -> Path:
             seconds=run.seconds,
             totals=Totals.of(trajectory),
         ))
-    saved = EvalResults(id=eval_id, name="conway-workshop", started=datetime.now(UTC), finished=datetime.now(UTC), runs=results)
+    saved = EvalResults(id=eval_id, name="conways-law-meets-the-agent-workforce", started=datetime.now(UTC), finished=datetime.now(UTC), runs=results)
     (directory / "results.json").write_text(saved.model_dump_json(indent=2))
     return directory
 
