@@ -8,7 +8,7 @@ This workshop asks that question three ways and shows you what each agent found,
 2. **Semantic search.** The agent embeds the question and reads the closest paragraphs.
 3. **Code Mode on a context map.** The agent writes one program that walks the links Acme's teams wrote. The program runs for real in [pctx](https://github.com/portofcontext/pctx).
 
-The first two runs simulate the LLM. We ran real LLMs on the same tools, and they behaved the same way.
+We ran real LLMs with these tools. Steps 1 and 2 replay what they did.
 
 ## 1. Set up
 

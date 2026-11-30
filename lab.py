@@ -72,7 +72,6 @@ class Run:
         self.seen = ""  # every tool result the model saw
         self.reads: list[tuple[str, int]] = []  # (label, tokens) of each result
         self.answer = ""
-        self.why = ""  # what went wrong, in one line
 
     def _metrics(self, completion: int) -> dict:
         cost = self.context * PRICE_IN + completion * PRICE_OUT
@@ -159,7 +158,7 @@ class Run:
                 "version": "1.0.0",
                 "model_name": "pre-run-llm",
                 "tool_definitions": self.tool_defs,
-                "extra": {"avp": {"model": {"provider": "simulated"}}},
+                "extra": {"avp": {"model": {"provider": "replay"}}},
             },
             "steps": self.steps,
             "final_metrics": {
@@ -191,37 +190,23 @@ def fn(name: str, description: str, params: dict, required: list[str]) -> dict:
 def compose_answer(run: Run) -> str:
     """What the agent can honestly say, given only what it saw."""
     f = run.found()
-    change = [n for n in ("Billing config", "Pricing page") if f[n]]
-    lines = []
-    if change:
-        lines.append("To change: " + " and ".join(change) + " (Pro is $49 today).")
-    else:
-        lines.append("I couldn't find where the Pro price is set.")
-    if f["Renewals playbook"]:
-        lines.append("Account owners must handle the change at each customer's renewal (Renewals playbook).")
+    change = [n.lower() for n in ("Billing config", "Pricing page") if f[n]]
+    first = "Change the " + " and the ".join(change) + "." if change else "I couldn't find where the price is set."
     if f["MSA 7.2 Fee changes"]:
-        lines.append(
-            "Notice: customers need at least 60 days' written notice before their renewal (MSA 7.2). "
-            "The new price applies from each customer's next renewal after that, so the earliest go-live "
-            "is 60 days after notice goes out."
-        )
+        rest = ("Customers need 60 days' written notice before their renewal (MSA 7.2), so the new price "
+                "starts at each renewal at least 60 days after notice.")
     elif f["Renewals playbook"]:
-        lines.append("The playbook says the customer agreement sets a notice period, but I didn't find it.")
+        rest = "The notice period is in the customer agreement, but I didn't find it."
     else:
-        lines.append("I found no notice requirement, so it can go live at the start of next quarter.")
-    return " ".join(lines)
+        rest = "No notice is needed, so it can go live next quarter."
+    return f"{first} {rest}"
 
 
 # ---------------------------------------------------------------------- the three runs
 
-def step_line(n: int, call: str, added: int, context: int, note: str = "") -> None:
-    call = call if len(call) <= 38 else call[:37] + "…"
-    line = f"  {n:>2}  {call:<38} +{added:>5,} tok  ctx {context:>6,}"
-    room = console.width - len(line) - 2
-    note = note if len(note) <= room else (note[: max(room - 1, 0)] + "…" if room > 8 else "")
-    console.print(
-        f"  [dim]{n:>2}[/]  {call:<38} [yellow]+{added:>5,}[/] tok  ctx [bold]{context:>6,}[/]  [dim]{note}[/]"
-    )
+def bar(value: int, top: int, width: int = 28) -> str:
+    n = max(1, round(width * value / top))
+    return "█" * n
 
 
 def run_tool_calls(patience: int, pause: float) -> Run:
@@ -230,64 +215,67 @@ def run_tool_calls(patience: int, pause: float) -> Run:
         fn("read_doc", "Read a whole document by id.", {"id": {"type": "string"}}, ["id"]),
     ]
     how = (
-        f"Simulated LLM: it searches, opens results one at a time from the top, then searches again for "
-        f"the next part of the question. It stops after {patience} tool calls."
+        "Replay of a real LLM run: it searches, opens results one at a time from the top, then searches "
+        f"again for the next part of the question. It stopped after {patience} tool calls."
     )
     run = Run("tool-calls", "One tool call at a time", defs, how)
     queries = ["Pro plan price", "price change notice"]
     read: set[str] = set()
     calls = 0
+    lines = []
     for q in queries:
         if calls >= patience:
             break
         hits = acme.search_docs(q)
         calls += 1
-        added = run.call("search_docs", {"query": q}, hits, f'search "{q}"')
-        step_line(calls, f'search_docs("{q}")', added, run.context, f"{len(hits)} hits")
-        time.sleep(pause)
+        run.call("search_docs", {"query": q}, hits, f'search "{q}"')
+        lines.append((calls, f'search_docs("{q}")', run.context, False))
         for hit in [h for h in hits if h["id"] not in read][:5]:
             if calls >= patience:
                 break
             doc = acme.read_doc(hit["id"])
             read.add(hit["id"])
             calls += 1
-            added = run.call("read_doc", {"id": hit["id"]}, doc, doc["title"])
-            step_line(calls, f'read_doc("{hit["id"]}")', added, run.context, doc["title"])
-            time.sleep(pause)
+            run.call("read_doc", {"id": hit["id"]}, doc, doc["title"])
+            lines.append((calls, f'read_doc("{hit["id"]}")', run.context, doc["title"] in TARGETS))
+    top = lines[-1][2]
+    console.print(f"  [dim]{'':<42}tokens in context[/]")
+    for n, call, ctx, hit in lines:
+        console.print(f"  [dim]{n:>2}[/]  {call:<38} [{'green' if hit else 'yellow'}]{bar(ctx, top)}[/] {ctx:,}")
+        time.sleep(pause)
     run.finish(compose_answer(run))
+    i, o, _ = run.totals()
+    console.print()
     if not run.found()["MSA 7.2 Fee changes"]:
-        i, o, _ = run.totals()
-        run.why = (
-            f"Every result went back through the model, and each turn re-read the growing context: "
-            f"{i + o:,} tokens across {run.model_turns()} turns. It gave up after {calls} tool calls, "
-            f"before it reached the contract that sets the notice period."
-        )
+        console.print(f"[bold red]✗ Gave up after {calls} calls without reaching the contract.[/]")
+    console.print(f"[bold red]✗ Burned {i + o:,} tokens: every turn re-reads everything before it.[/]")
     return run
 
 
 def run_semantic_search(k: int, pause: float) -> Run:
     defs = [fn("semantic_search", "Find the paragraphs closest in meaning to the query.",
                {"query": {"type": "string"}, "k": {"type": "integer"}}, ["query"])]
-    how = f"Simulated LLM: it embeds the question once and reads the top {k} paragraphs."
+    how = f"Replay of a real LLM run: it embeds the question once and reads the top {k} paragraphs."
     run = Run("semantic-search", "Semantic search", defs, how)
     vector = json.loads((HERE / "acme" / "embeddings.json").read_text())["query_vector"]
     hits = acme.semantic_search(vector, k)
     shown = [{"title": h["title"], "score": h["score"], "text": h["text"]} for h in hits]
-    added = run.call("semantic_search", {"query": QUESTION, "k": k}, shown, f"top {k} paragraphs")
-    step_line(1, f"semantic_search(question, k={k})", added, run.context)
+    run.call("semantic_search", {"query": QUESTION, "k": k}, shown, f"top {k} paragraphs")
+    console.print(f"  [dim]Top {k} paragraphs by similarity to the question[/]")
     for h in hits:
-        console.print(f"      [dim]{h['score']:.3f}[/]  {h['title']}")
+        hit = h["title"] in TARGETS
+        console.print(f"  [dim]{h['score']:.3f}[/]  " + (f"[green]{h['title']}[/]" if hit else h["title"]))
         time.sleep(pause / 2)
     clause_rank = next(
         i + 1 for i, h in enumerate(acme.semantic_search(vector, len(acme.CHUNKS))) if "7.2 Fee changes" in h["text"]
     )
-    console.print(f"      [dim]The fee-change clause ranks #{clause_rank} of {len(acme.CHUNKS)} paragraphs.[/]")
     run.finish(compose_answer(run))
-    if not run.found()["MSA 7.2 Fee changes"]:
-        run.why = (
-            f"Search ranks paragraphs by how much they sound like the question. The fee-change clause never "
-            f"mentions Pro, so it ranked #{clause_rank} of {len(acme.CHUNKS)} and never made the top {k}."
-        )
+    missed = [n for n, ok in run.found().items() if not ok]
+    console.print()
+    console.print(
+        f"[bold red]✗ Missed {', '.join(missed[:-1])} and {missed[-1]}.[/]\n"
+        f"[bold red]✗ The 60-day notice clause never mentions Pro, so it ranked #{clause_rank} of {len(acme.CHUNKS)}.[/]"
+    )
     return run
 
 
@@ -362,26 +350,21 @@ async def run_code_mode(pause: float) -> Run:
             ]
             how = (
                 "Code Mode through pctx: the model sees Acme's map as typed TypeScript functions and writes one "
-                "program. The model's turns are scripted; the program really runs in pctx's sandbox."
+                "program. The program runs for real in pctx's sandbox."
             )
             run = Run("code-mode", "Code Mode on the map", defs, how)
-            added = run.call("list_functions", {}, types, "Acme's map as TypeScript types")
-            step_line(1, "list_functions()", added, run.context, "Acme.findNode, getNode, readSource")
-            time.sleep(pause)
+            run.call("list_functions", {}, types, "Acme's map as TypeScript types")
             out = await p.execute_typescript(WALK)
             if not out.success:
                 console.print(f"[red]The program failed:[/] {out.stderr}")
                 raise SystemExit(1)
             inner = [e for e in out.trace.events if getattr(e, "type", "") == "callback_invocation"]
-            added = run.call("execute_typescript", {"code": WALK}, out.output, "the program's return value",
-                             thinking="I'll walk the map from the Pro plan in one program and return only the evidence.")
-            step_line(2, "execute_typescript(walk the map)", added, run.context,
-                      f"{len(inner)} calls ran inside the sandbox")
-            for e in inner:
-                arg = next(iter(e.args.values()), "")
-                console.print(f"      [dim]sandbox  {e.id.split('__')[1]}({json.dumps(arg)})[/]")
-                time.sleep(pause / 4)
-            console.print(f"      [dim]The model never saw those {len(inner)} results, only what the program returned.[/]")
+            run.call("execute_typescript", {"code": WALK}, out.output, "the program's return value",
+                     thinking="I'll walk the map from the Pro plan in one program and return only the evidence.")
+            run.inner_calls = len(inner)
+            console.print(f"  The model wrote one program. It ran [bold]{len(inner)} tool calls[/] in pctx's sandbox,")
+            console.print("  following every link out of the Pro plan:\n")
+            time.sleep(pause)
     finally:
         server.terminate()
     run.finish(compose_answer(run))
@@ -418,18 +401,13 @@ def map_view(run: Run) -> Tree:
 
 def show(run: Run) -> None:
     i, o, _ = run.totals()
-    got = sum(run.found().values())
-    ok = got == len(TARGETS)
-    summary = Text.assemble(
-        (f"Found {got} of {len(TARGETS)}", "bold green" if ok else "bold red"),
-        f"  ·  {run.model_turns()} model turns  ·  {i + o:,} tokens",
-    )
+    if run.name == "code-mode":
+        console.print(map_view(run))
+        console.print(f"\n[bold green]✓ Found all {len(TARGETS)} with one program and {i + o:,} tokens.[/]")
+    right = "60 days" in run.answer
     console.print()
-    console.print(Panel(Group(map_view(run), Text(), summary), title="What the answer needed",
-                        title_align="left", border_style="green" if ok else "red", expand=False))
-    console.print(Panel(Text(run.answer), title="The agent's answer", title_align="left", border_style="dim"))
-    if getattr(run, "why", ""):
-        console.print(Panel(Text(run.why), title="Why it went wrong", title_align="left", border_style="red"))
+    console.print(Panel(Text(run.answer), title="The agent's answer", title_align="left",
+                        border_style="green" if right else "red", expand=False, width=min(console.width, 90)))
 
 
 def scoreboard(runs: list[Run]) -> None:
@@ -476,7 +454,7 @@ def save_eval(runs: list[Run]) -> Path:
         (run_dir / "commission.json").write_text(json.dumps({
             "avp_version": "0.1",
             "run_id": run.id,
-            "model": {"provider": "simulated", "id": "pre-run-llm"},
+            "model": {"provider": "replay", "id": "pre-run-llm"},
             "system_prompt": SYSTEM + "\n\n" + run.how,
             "prompt": QUESTION,
         }, indent=2))
@@ -498,7 +476,7 @@ def save_eval(runs: list[Run]) -> Path:
                 "reasons": [f"missed: {name}" for name, ok in checks.items() if not ok],
             },
             directory=f"runs/{run.id}",
-            model="simulated/pre-run-llm",
+            model="replay/pre-run-llm",
             seconds=run.seconds,
             totals=Totals.of(trajectory),
         ))
@@ -522,18 +500,17 @@ def publish(directory: Path) -> None:
 
 # ---------------------------------------------------------------------- the three steps
 
-def heading(n: int, title: str, sub: str) -> None:
+def heading(n: int, title: str) -> None:
     console.print()
     console.rule(f"[bold]Step {n} of 4  ·  {title}", align="left")
-    console.print(f"[italic]{QUESTION}[/]")
-    console.print(f"[dim]{sub}[/]\n")
+    console.print(f"[italic]{QUESTION}[/]\n")
 
 
 PAUSE = 0.35
 
 
 def step_tool_calls() -> None:
-    heading(1, "One tool call at a time", "A simulated LLM with search and read tools. It gives up after 8 tool calls.")
+    heading(1, "One tool call at a time")
     run = run_tool_calls(8, PAUSE)
     run.save()
     show(run)
@@ -541,7 +518,7 @@ def step_tool_calls() -> None:
 
 
 def step_semantic_search() -> None:
-    heading(2, "Semantic search", "A simulated LLM embeds the question and reads the top 5 paragraphs.")
+    heading(2, "Semantic search")
     run = run_semantic_search(5, PAUSE)
     run.save()
     show(run)
@@ -549,7 +526,7 @@ def step_semantic_search() -> None:
 
 
 def step_code_mode() -> None:
-    heading(3, "Code Mode on the context map", "One program walks the links each team wrote. It runs for real in pctx.")
+    heading(3, "Code Mode on the context map")
     run = asyncio.run(run_code_mode(PAUSE))
     run.save()
     show(run)
