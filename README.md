@@ -1,41 +1,56 @@
-# Agents need a map
+# Conway's Law Meets the Agent Workforce
 
 Acme is raising its Pro plan from $49 to $59. What has to change, who needs notice, and when can it go live?
 
-This repo asks that question three ways and shows you what each agent found, what it missed, and how many tokens it burned:
+This workshop asks that question three ways and shows you what each agent found, what it missed, and how many tokens it burned:
 
-1. **One tool call at a time.** A simulated agent searches Acme's documents and opens them one by one.
-2. **Semantic search.** A simulated agent embeds the question and reads the closest paragraphs.
+1. **One tool call at a time.** The agent searches Acme's documents and opens them one by one.
+2. **Semantic search.** The agent embeds the question and reads the closest paragraphs.
 3. **Code Mode on a context map.** The agent writes one program that walks the links Acme's teams wrote. The program runs for real in [pctx](https://github.com/portofcontext/pctx).
 
-## Run it
+The first two runs simulate the LLM. We ran real LLMs on the same tools, and they behaved the same way.
+
+## 1. Set up
+
+Paste this into your terminal:
 
 ```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh  # uv, if you don't have it
-curl -fsSL https://pctx.ai/install.sh | sh      # pctx, for Code Mode
-git clone https://github.com/portofcontext/agent-map-workshop && cd agent-map-workshop
+curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -fsSL https://pctx.ai/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+git clone https://github.com/portofcontext/conways-law-meets-the-agent-workforce
+cd conways-law-meets-the-agent-workforce
+```
+
+## 2. Run the three agents
+
+```sh
 uv run workshop.py
 ```
 
-No API key, no Docker.
+## 3. Share your results
 
-At the end, the script saves all three runs as [AVP](https://agentvoyagerproject.com) trajectories and offers to publish them at a public URL so you can compare them step by step.
+At the end, the script asks whether to publish your three runs. Type `y` and open the link (or scan the QR code) to compare the agents step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
 
-Try `uv run workshop.py --patience 12` to give the tool-calling agent more rope, or `--k 10` to give search more results.
+If you skipped it, publish without the prompt:
+
+```sh
+uv run workshop.py --share
+```
+
+## 4. Do this on your company's real tools
+
+```sh
+pctx login
+```
+
+Port of Context builds the map from your teams' tools and documents, with permissions and indexing, and serves it to every agent you use. Large company? Book a demo at [pctx.ai](https://pctx.ai).
 
 ## What's in here
 
 - `acme/docs/`: Acme's documents, from the billing config to the customer contract.
 - `acme/map.json`: Acme's context map. Each team owns its nodes and writes the links out of them.
 - `acme/tools.py`: the tools each agent gets.
-- `workshop.py`: the three runs, the scoreboard and the AVP export.
+- `workshop.py`: the three runs, the scoreboard, and the export to AVP trajectories.
 
-The first two agents are scripted to behave the way agents usually do. Their token counts are estimates of what would land in a model's context, and costs use Claude Sonnet 4.6 list prices.
-
-## Do this on your company's real tools
-
-```sh
-pctx login
-```
-
-Port of Context builds the map from your team's tools and documents, with permissions and indexing, and serves it to every agent you use. Large company? Book a demo at [pctx.ai](https://pctx.ai).
+Token counts are estimates of what lands in the model's context, priced at Claude Sonnet 4.6 list rates.
