@@ -290,7 +290,8 @@ WALK = """async function run() {
     // Keep only the lines about price, fees and notice.
     const evidence = source.text.split("\\n")
       .filter((l) => /\\$\\d|price|fee|notice/i.test(l));
-    if (evidence.length > 0) touched.push({ name: node.name, owner: node.owner, evidence });
+    if (evidence.length > 0)
+      touched.push({ name: node.name, owner: node.owner, evidence });
   }
   return touched;
 }"""
