@@ -48,7 +48,7 @@ uv run 3_code_mode.py
 uv run 4_publish.py
 ```
 
-This compares all three agents and asks whether to publish them. Type `y` and open the link (or scan the QR code) to see every run step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
+This compares all three agents and asks whether to publish them. Type `y` and open the link to see every run step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
 
 ## 6. Do this on your company's real tools
 

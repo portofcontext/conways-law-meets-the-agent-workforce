@@ -486,7 +486,6 @@ def save_eval(runs: list[Run]) -> Path:
 
 
 def publish(directory: Path) -> None:
-    import segno
     from avp_cli.eval.results import EvalResults
     from avp_cli.eval.share import share
 
@@ -494,8 +493,7 @@ def publish(directory: Path) -> None:
     with console.status("Publishing to agentvoyagerproject.com"):
         shared = share(directory, saved)
     console.print(f"\n[bold green]Your runs are live:[/] [link={shared.url}]{shared.url}[/link]")
-    console.print(f"[dim]Until {shared.expires_at:%Y-%m-%d}. Open it on your phone:[/]")
-    segno.make(shared.url, error="l").terminal(compact=True)
+    console.print(f"[dim]The link works until {shared.expires_at:%Y-%m-%d}.[/]")
 
 
 # ---------------------------------------------------------------------- the three steps
@@ -538,10 +536,13 @@ def step_publish() -> None:
     console.rule("[bold]Step 4 of 4  ·  Compare and publish", align="left")
     # Fill in any step that was skipped, quietly, so the comparison is complete.
     runs = []
+    if Run.load("code-mode") is None:
+        console.print("[red]Run step 3 first:[/] uv run 3_code_mode.py")
+        raise SystemExit(1)
     for name, again in (
         ("tool-calls", lambda: run_tool_calls(8, 0)),
         ("semantic-search", lambda: run_semantic_search(5, 0)),
-        ("code-mode", lambda: asyncio.run(run_code_mode(0))),
+        ("code-mode", None),
     ):
         earlier = Run.load(name)
         if earlier is None:
