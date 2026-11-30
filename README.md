@@ -11,12 +11,13 @@ This repo asks that question three ways and shows you what each agent found, wha
 ## Run it
 
 ```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh  # uv, if you don't have it
 curl -fsSL https://pctx.ai/install.sh | sh      # pctx, for Code Mode
 git clone https://github.com/portofcontext/agent-map-workshop && cd agent-map-workshop
 uv run workshop.py
 ```
 
-You need [uv](https://docs.astral.sh/uv/). No API key, no Docker.
+No API key, no Docker.
 
 At the end, the script saves all three runs as [AVP](https://agentvoyagerproject.com) trajectories and offers to publish them at a public URL so you can compare them step by step.
 
