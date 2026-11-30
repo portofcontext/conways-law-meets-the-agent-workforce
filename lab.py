@@ -565,5 +565,5 @@ def step_code_mode() -> None:
     console.print(
         "\n[bold]Want this on your company's real tools, with permissions and indexing?[/]\n"
         "  pctx login\n"
-        "[dim]Large company? Book a demo at https://pctx.ai[/]"
+        "Talk to me about your context: https://cal.com/patrick-kelly/30min"
     )

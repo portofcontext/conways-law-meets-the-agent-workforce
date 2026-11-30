@@ -50,7 +50,9 @@ This one also compares all three agents and asks whether to publish them. Type `
 pctx login
 ```
 
-Port of Context builds the map from your teams' tools and documents, with permissions and indexing, and serves it to every agent you use. Large company? Book a demo at [pctx.ai](https://pctx.ai).
+Port of Context builds the map from your teams' tools and documents, with permissions and indexing, and serves it to every agent you use.
+
+Talk to me about your context: [cal.com/patrick-kelly/30min](https://cal.com/patrick-kelly/30min)
 
 ## What's in here
 
