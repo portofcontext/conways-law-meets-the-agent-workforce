@@ -412,8 +412,8 @@ def show(run: Run) -> None:
 
 def scoreboard(runs: list[Run]) -> None:
     table = Table(title="Same question, same company, three agents", title_justify="left")
-    for col, just in (("Approach", "left"), ("Found", "right"), ("Model turns", "right"),
-                      ("Tokens", "right"), ("Est. cost", "right"), ("60-day notice?", "left")):
+    for col, just in (("Approach", "left"), ("Found", "right"), ("Turns", "right"),
+                      ("Tokens", "right"), ("Cost", "right"), ("Notice?", "left")):
         table.add_column(col, justify=just)
     for run in runs:
         i, o, cost = run.totals()
