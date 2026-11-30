@@ -219,8 +219,12 @@ def compose_answer(run: Run) -> str:
 # ---------------------------------------------------------------------- the three runs
 
 def step_line(n: int, call: str, added: int, context: int, note: str = "") -> None:
+    call = call if len(call) <= 38 else call[:37] + "…"
+    line = f"  {n:>2}  {call:<38} +{added:>5,} tok  ctx {context:>6,}"
+    room = console.width - len(line) - 2
+    note = note if len(note) <= room else (note[: max(room - 1, 0)] + "…" if room > 8 else "")
     console.print(
-        f"  [dim]{n:>2}[/]  {call:<46} [yellow]+{added:>5,}[/] tok   context [bold]{context:>6,}[/]  [dim]{note}[/]"
+        f"  [dim]{n:>2}[/]  {call:<38} [yellow]+{added:>5,}[/] tok  ctx [bold]{context:>6,}[/]  [dim]{note}[/]"
     )
 
 
