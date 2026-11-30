@@ -1,0 +1,36 @@
+{
+  "about": "Acme's context map. Each team owns its nodes and writes the links out of them. Nodes point at sources; the sources stay where they live.",
+  "nodes": [
+    {"name": "Pro plan", "kind": "plan", "owner": "Product", "summary": "Mid-tier plan for growing teams."},
+    {"name": "Starter plan", "kind": "plan", "owner": "Product", "summary": "Entry plan for small teams.", "doc": "starter-plan"},
+    {"name": "Enterprise plan", "kind": "plan", "owner": "Product", "summary": "Custom-priced plan sold by Sales.", "doc": "enterprise-plan"},
+    {"name": "Billing config", "kind": "config", "owner": "Billing", "summary": "What we charge for each plan; Stripe prices are generated from it.", "doc": "billing-plans"},
+    {"name": "Pricing page", "kind": "page", "owner": "Web", "summary": "Public list prices.", "doc": "pricing-page"},
+    {"name": "Renewals playbook", "kind": "playbook", "owner": "Sales", "summary": "How account owners run renewals.", "doc": "renewals-playbook"},
+    {"name": "Master Subscription Agreement", "kind": "contract", "owner": "Legal", "summary": "Standard terms every customer signs.", "doc": "msa"},
+    {"name": "MSA 7.2 Fee changes", "kind": "clause", "owner": "Legal", "summary": "When and how fees may change.", "doc": "msa", "section": "### 7.2 Fee changes"},
+    {"name": "Invoice templates", "kind": "template", "owner": "Billing", "summary": "How invoices render.", "doc": "invoice-templates"},
+    {"name": "Data warehouse schema", "kind": "model", "owner": "Data", "summary": "Warehouse models, including MRR.", "doc": "warehouse-schema"},
+    {"name": "Discount approval matrix", "kind": "policy", "owner": "Sales", "summary": "Who can approve which discounts.", "doc": "discount-matrix"},
+    {"name": "Data Processing Addendum", "kind": "contract", "owner": "Legal", "summary": "How Acme processes personal data.", "doc": "dpa"},
+    {"name": "Terraform modules", "kind": "repo", "owner": "Infra", "summary": "Production infrastructure.", "doc": "terraform"},
+    {"name": "Incident runbook", "kind": "runbook", "owner": "Infra", "summary": "How we run incidents.", "doc": "incident-runbook"},
+    {"name": "Status page", "kind": "page", "owner": "Infra", "summary": "Public incident updates.", "doc": "status-page"}
+  ],
+  "links": [
+    {"from": "Pro plan", "kind": "billed by", "to": "Billing config", "owner": "Billing"},
+    {"from": "Pro plan", "kind": "listed on", "to": "Pricing page", "owner": "Web"},
+    {"from": "Pro plan", "kind": "renewed with", "to": "Renewals playbook", "owner": "Sales"},
+    {"from": "Renewals playbook", "kind": "bound by", "to": "Master Subscription Agreement", "owner": "Sales"},
+    {"from": "Master Subscription Agreement", "kind": "sets fee changes in", "to": "MSA 7.2 Fee changes", "owner": "Legal"},
+    {"from": "Starter plan", "kind": "billed by", "to": "Billing config", "owner": "Billing"},
+    {"from": "Starter plan", "kind": "listed on", "to": "Pricing page", "owner": "Web"},
+    {"from": "Enterprise plan", "kind": "bound by", "to": "Master Subscription Agreement", "owner": "Legal"},
+    {"from": "Billing config", "kind": "renders", "to": "Invoice templates", "owner": "Billing"},
+    {"from": "Data warehouse schema", "kind": "reads prices from", "to": "Billing config", "owner": "Data"},
+    {"from": "Renewals playbook", "kind": "escalates with", "to": "Discount approval matrix", "owner": "Sales"},
+    {"from": "Master Subscription Agreement", "kind": "includes", "to": "Data Processing Addendum", "owner": "Legal"},
+    {"from": "Incident runbook", "kind": "posts to", "to": "Status page", "owner": "Infra"},
+    {"from": "Terraform modules", "kind": "hosts", "to": "Status page", "owner": "Infra"}
+  ]
+}
