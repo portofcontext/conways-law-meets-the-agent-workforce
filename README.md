@@ -12,7 +12,7 @@ The first two runs simulate the LLM. We ran real LLMs on the same tools, and the
 
 ## 1. Set up
 
-This works on macOS (Apple Silicon) and Linux, and needs `git`. On Windows, use WSL. pctx has no build for Intel Macs yet.
+This works on macOS (Apple Silicon) and Linux, and needs `git`. On Windows, use WSL.
 
 Paste this into your terminal:
 
