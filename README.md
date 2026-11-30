@@ -24,23 +24,27 @@ git clone https://github.com/portofcontext/conways-law-meets-the-agent-workforce
 cd conways-law-meets-the-agent-workforce
 ```
 
-## 2. Run the three agents
+## 2. An agent that calls tools one at a time
 
 ```sh
-uv run workshop.py
+uv run 1_tool_calls.py
 ```
 
-## 3. Share your results
-
-At the end, the script asks whether to publish your three runs. Type `y` and open the link (or scan the QR code) to compare the agents step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
-
-If you skipped it, publish without the prompt:
+## 3. An agent that uses semantic search
 
 ```sh
-uv run workshop.py --share
+uv run 2_semantic_search.py
 ```
 
-## 4. Do this on your company's real tools
+## 4. An agent that uses Code Mode on a context map
+
+```sh
+uv run 3_code_mode.py
+```
+
+This one also compares all three agents and asks whether to publish them. Type `y` and open the link (or scan the QR code) to see every run step by step on [agentvoyagerproject.com](https://agentvoyagerproject.com).
+
+## 5. Do this on your company's real tools
 
 ```sh
 pctx login
@@ -53,6 +57,7 @@ Port of Context builds the map from your teams' tools and documents, with permis
 - `acme/docs/`: Acme's documents, from the billing config to the customer contract.
 - `acme/map.json`: Acme's context map. Each team owns its nodes and writes the links out of them.
 - `acme/tools.py`: the tools each agent gets.
-- `workshop.py`: the three runs, the scoreboard, and the export to AVP trajectories.
+- `1_tool_calls.py`, `2_semantic_search.py`, `3_code_mode.py`: the three steps.
+- `lab.py`: the agents, the visuals, and the export to AVP trajectories.
 
 Token counts are estimates of what lands in the model's context, priced at Claude Sonnet 4.6 list rates.

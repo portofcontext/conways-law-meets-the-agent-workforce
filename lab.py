@@ -1,28 +1,7 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = [
-#   "rich>=13",
-#   "segno>=1.6",
-#   "pctx-client==0.4.5",
-#   "agent-voyager-project @ https://github.com/portofcontext/agent-voyager-project/releases/download/sdk-python-v0.1.0b3/agent_voyager_project-0.1.0b3-py3-none-any.whl",
-#   "avp-cli @ https://github.com/portofcontext/agent-voyager-project/releases/download/cli-v0.8.1/avp_cli-0.8.1-py3-none-any.whl",
-# ]
-# ///
-"""Three ways an agent can answer one question about Acme, side by side.
-
-    uv run workshop.py
-
-1. Tool calls: a simulated agent searches Acme's documents and opens them one at a time.
-2. Semantic search: a simulated agent embeds the question and reads the top paragraphs.
-3. Code Mode: the agent writes one program that walks Acme's context map. The program
-   really runs, in pctx's sandbox, against the map's tools.
-
-Each run is saved as an AVP trajectory, and you can publish all three at a public URL.
-"""
+"""Shared code for the three workshop steps: Acme's agents, the visuals, and the AVP export."""
 
 from __future__ import annotations
 
-import argparse
 import asyncio
 import json
 import shutil
@@ -42,6 +21,7 @@ from rich.text import Text
 from rich.tree import Tree
 
 HERE = Path(__file__).parent
+LATEST = HERE / "runs" / "latest"
 sys.path.insert(0, str(HERE))
 
 from acme import tools as acme  # noqa: E402
@@ -128,6 +108,21 @@ class Run:
             "metrics": self._metrics(tokens(answer)),
         })
         self.seconds = time.time() - self.started
+
+    # saving between steps -------------------------------------------------------
+    def save(self) -> None:
+        LATEST.mkdir(parents=True, exist_ok=True)
+        (LATEST / f"{self.name}.json").write_text(json.dumps(self.__dict__, indent=1))
+
+    @classmethod
+    def load(cls, name: str) -> "Run | None":
+        path = LATEST / f"{name}.json"
+        if not path.exists():
+            return None
+        run = cls.__new__(cls)
+        run.__dict__.update(json.loads(path.read_text()))
+        run.reads = [tuple(r) for r in run.reads]
+        return run
 
     # results ------------------------------------------------------------------
     def found(self) -> dict[str, bool]:
@@ -234,7 +229,7 @@ def run_tool_calls(patience: int, pause: float) -> Run:
         fn("read_doc", "Read a whole document by id.", {"id": {"type": "string"}}, ["id"]),
     ]
     how = (
-        f"Simulated agent: it searches, opens results one at a time from the top, then searches again for "
+        f"Simulated LLM: it searches, opens results one at a time from the top, then searches again for "
         f"the next part of the question. It stops after {patience} tool calls."
     )
     run = Run("tool-calls", "One tool call at a time", defs, how)
@@ -265,7 +260,7 @@ def run_tool_calls(patience: int, pause: float) -> Run:
 def run_semantic_search(k: int, pause: float) -> Run:
     defs = [fn("semantic_search", "Find the paragraphs closest in meaning to the query.",
                {"query": {"type": "string"}, "k": {"type": "integer"}}, ["query"])]
-    how = f"Simulated agent: it embeds the question once and reads the top {k} paragraphs."
+    how = f"Simulated LLM: it embeds the question once and reads the top {k} paragraphs."
     run = Run("semantic-search", "Semantic search", defs, how)
     vector = json.loads((HERE / "acme" / "embeddings.json").read_text())["query_vector"]
     hits = acme.semantic_search(vector, k)
@@ -394,6 +389,7 @@ async def run_code_mode(pause: float) -> Run:
 # ---------------------------------------------------------------------- showing results
 
 def map_view(run: Run) -> Tree:
+    """Acme's map from the Pro plan: green for what the agent saw, red for what it missed."""
     found = run.found()
     children: dict[str, list[tuple[str, str]]] = {}
     for link in acme.MAP["links"]:
@@ -410,54 +406,44 @@ def map_view(run: Run) -> Tree:
 
     def grow(tree: Tree, name: str, seen: set[str]) -> None:
         for kind, to in children.get(name, []):
-            if to in seen:
-                continue
-            seen.add(to)
-            grow(tree.add(label(to, kind)), to, seen)
+            if to not in seen:
+                seen.add(to)
+                grow(tree.add(label(to, kind)), to, seen)
 
     grow(root, "Pro plan", {"Pro plan"})
     return root
 
 
 def show(run: Run) -> None:
-    i, o, cost = run.totals()
-    checks = run.checks()
-    passed = sum(checks.values())
-    wasted = [(label, t) for label, t in run.reads
-              if not any(m in label for m in TARGETS) and label not in ("Acme's map as TypeScript types", "the program's return value")]
-    left = Group(Text("What the answer needed", style="bold"), map_view(run))
-    right = Text()
-    right.append("Checks\n", style="bold")
-    for name, ok in checks.items():
-        right.append(("✓ " if ok else "✗ ") + name + "\n", style="green" if ok else "red")
-    right.append(f"\n{run.model_turns()} model turns · {i + o:,} tokens · ${cost:.4f}\n", style="bold")
-    if run.name != "code-mode" and wasted:
-        right.append(f"{sum(t for _, t in wasted):,} tokens went to results that didn't matter\n", style="yellow")
-    grid = Table.grid(padding=(0, 4))
-    grid.add_row(left, right)
-    console.print(Panel(grid, border_style="green" if passed == len(checks) else "red"))
+    i, o, _ = run.totals()
+    got = sum(run.found().values())
+    ok = got == len(TARGETS)
+    summary = Text.assemble(
+        (f"Found {got} of {len(TARGETS)}", "bold green" if ok else "bold red"),
+        f"  ·  {run.model_turns()} model turns  ·  {i + o:,} tokens",
+    )
+    console.print()
+    console.print(Panel(Group(map_view(run), Text(), summary), title="What the answer needed",
+                        title_align="left", border_style="green" if ok else "red", expand=False))
     console.print(Panel(Text(run.answer), title="The agent's answer", title_align="left", border_style="dim"))
 
 
 def scoreboard(runs: list[Run]) -> None:
     table = Table(title="Same question, same company, three agents", title_justify="left")
-    table.add_column("Approach")
-    table.add_column("Checks", justify="right")
-    table.add_column("Model turns", justify="right")
-    table.add_column("Tokens", justify="right")
-    table.add_column("Est. cost", justify="right")
-    table.add_column("Knew about the 60-day notice?")
+    for col, just in (("Approach", "left"), ("Found", "right"), ("Model turns", "right"),
+                      ("Tokens", "right"), ("Est. cost", "right"), ("60-day notice?", "left")):
+        table.add_column(col, justify=just)
     for run in runs:
         i, o, cost = run.totals()
-        checks = run.checks()
-        ok = sum(checks.values())
+        got = sum(run.found().values())
+        notice = "60 days" in run.answer
         table.add_row(
             run.title,
-            Text(f"{ok}/{len(checks)}", style="green" if ok == len(checks) else "red"),
+            Text(f"{got}/{len(TARGETS)}", style="green" if got == len(TARGETS) else "red"),
             str(run.model_turns()),
             f"{i + o:,}",
             f"${cost:.4f}",
-            Text("Yes" if checks["Answered with the 60-day notice"] else "No", style="green" if checks["Answered with the 60-day notice"] else "red"),
+            Text("Yes" if notice else "No", style="green" if notice else "red"),
         )
     console.print(table)
     console.print("[dim]Tokens are estimates (about 4 characters each), priced at Claude Sonnet 4.6 list rates.[/]")
@@ -530,64 +516,65 @@ def publish(directory: Path) -> None:
     segno.make(shared.url, error="l").terminal(compact=True)
 
 
-# ---------------------------------------------------------------------- main
+# ---------------------------------------------------------------------- the three steps
 
 def heading(n: int, title: str, sub: str) -> None:
     console.print()
-    console.rule(f"[bold]{n}/3  {title}", align="left")
+    console.rule(f"[bold]Step {n} of 3  ·  {title}", align="left")
+    console.print(f"[italic]{QUESTION}[/]")
     console.print(f"[dim]{sub}[/]\n")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--patience", type=int, default=8, help="tool calls the simulated agent makes before answering (default 8)")
-    parser.add_argument("--k", type=int, default=5, help="paragraphs semantic search returns (default 5)")
-    parser.add_argument("--fast", action="store_true", help="no pauses between steps")
-    parser.add_argument("--share", action="store_true", help="publish without asking")
-    parser.add_argument("--no-share", action="store_true", help="don't offer to publish")
-    args = parser.parse_args()
-    pause = 0 if args.fast else 0.35
+PAUSE = 0.35
 
-    console.print(Panel(
-        Text.assemble(("Acme is raising the price of its Pro plan.\n\n", "bold"), (QUESTION, "italic")),
-        title="The question", title_align="left",
-    ))
 
-    heading(1, "One tool call at a time", f"A simulated agent with search and read tools. It gives up after {args.patience} tool calls.")
-    runs = [run_tool_calls(args.patience, pause)]
-    show(runs[-1])
+def step_tool_calls() -> None:
+    heading(1, "One tool call at a time", "A simulated LLM with search and read tools. It gives up after 8 tool calls.")
+    run = run_tool_calls(8, PAUSE)
+    run.save()
+    show(run)
+    console.print("\n[bold]Next:[/] uv run 2_semantic_search.py")
 
-    heading(2, "Semantic search", f"A simulated agent embeds the question and reads the top {args.k} paragraphs.")
-    runs.append(run_semantic_search(args.k, pause))
-    show(runs[-1])
 
+def step_semantic_search() -> None:
+    heading(2, "Semantic search", "A simulated LLM embeds the question and reads the top 5 paragraphs.")
+    run = run_semantic_search(5, PAUSE)
+    run.save()
+    show(run)
+    console.print("\n[bold]Next:[/] uv run 3_code_mode.py")
+
+
+def step_code_mode() -> None:
     heading(3, "Code Mode on the context map", "One program walks the links each team wrote. It runs for real in pctx.")
-    runs.append(asyncio.run(run_code_mode(pause)))
-    show(runs[-1])
+    run = asyncio.run(run_code_mode(PAUSE))
+    run.save()
+    show(run)
+
+    # Fill in any step that was skipped, quietly, so the comparison is complete.
+    runs = []
+    for name, again in (("tool-calls", lambda: run_tool_calls(8, 0)), ("semantic-search", lambda: run_semantic_search(5, 0))):
+        earlier = Run.load(name)
+        if earlier is None:
+            console.quiet = True
+            earlier = again()
+            console.quiet = False
+        runs.append(earlier)
+    runs.append(run)
 
     console.print()
     scoreboard(runs)
-
     directory = save_eval(runs)
-    console.print(f"\n[dim]Saved as AVP trajectories in {directory.relative_to(HERE)}[/]")
 
-    if args.no_share:
-        return
-    if not args.share:
-        answer = console.input(
-            "\nPublish these three runs at a public URL on agentvoyagerproject.com? "
-            "Anyone with the link can see them. [y/N] "
-        )
-        if answer.strip().lower() not in ("y", "yes"):
-            console.print("[dim]Not published. Run again with --share to publish.[/]")
-            return
-    publish(directory)
+    answer = console.input(
+        "\nPublish all three runs at a public URL on agentvoyagerproject.com so you can compare them "
+        "step by step? Anyone with the link can see them. \\[y/N] "
+    )
+    if answer.strip().lower() not in ("y", "yes"):
+        console.print(f"[dim]Not published. Your runs are saved in {directory.relative_to(HERE)}.[/]")
+    else:
+        publish(directory)
     console.print(
         "\n[bold]Want this on your company's real tools, with permissions and indexing?[/]\n"
         "  pctx login\n"
         "[dim]Large company? Book a demo at https://pctx.ai[/]"
     )
-
-
-if __name__ == "__main__":
-    main()
